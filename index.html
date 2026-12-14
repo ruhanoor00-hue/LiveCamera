@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Live CCTV Stream - RUHAN</title>
-  <!-- PeerJS Library -->
+  <title>Live CCTV Stream + Telegram Sender - RUHAN</title>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <style>
     * {
@@ -101,6 +100,20 @@
       margin-top: 10px;
     }
 
+    .btn-tg {
+      background: #0ea5e9;
+      color: #ffffff;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    .btn-plain {
+      background: #6366f1;
+      color: #ffffff;
+      width: 100%;
+      margin-top: 10px;
+    }
+
     .btn-danger {
       background: #ef4444;
       color: #ffffff;
@@ -108,21 +121,18 @@
       margin-top: 10px;
     }
 
-    input {
+    input[type="text"],
+    input[type="file"] {
       width: 100%;
-      padding: 12px;
+      padding: 10px;
       border-radius: 10px;
       border: 1px solid #334155;
       background: #0f172a;
       color: #ffffff;
-      font-size: 15px;
+      font-size: 14px;
       margin-top: 8px;
       margin-bottom: 10px;
       outline: none;
-    }
-
-    input:focus {
-      border-color: #3b82f6;
     }
 
     .id-box {
@@ -168,7 +178,6 @@
       object-fit: cover;
     }
 
-    /* Overlay controls visible inside fullscreen */
     .fs-overlay-controls {
       position: absolute;
       bottom: 16px;
@@ -188,7 +197,6 @@
       backdrop-filter: blur(4px);
     }
 
-    /* Native Fullscreen styles */
     #viewerContainer:fullscreen,
     #viewerContainer:-webkit-full-screen {
       width: 100vw;
@@ -211,7 +219,6 @@
       display: flex;
     }
 
-    /* Fallback Pseudo-Fullscreen (for WebViews/APKs that block native Fullscreen API) */
     #viewerContainer.pseudo-fullscreen {
       position: fixed;
       inset: 0;
@@ -234,7 +241,6 @@
       display: flex;
     }
 
-    /* Force 90-degree CSS landscape rotation when manual rotate is toggled */
     #viewerContainer.force-landscape {
       position: fixed;
       top: 50%;
@@ -258,7 +264,6 @@
       display: flex;
     }
 
-    /* Automatic responsive layout when phone is physically rotated to landscape */
     @media (orientation: landscape) and (max-height: 540px) {
       body {
         padding: 8px;
@@ -299,7 +304,7 @@
     </div>
   </div>
 
-  <!-- ১. ক্যামেরা মোড (দ্বিতীয় ফোন) -->
+  <!-- ১. ক্যামেরা মোড -->
   <div id="cameraPanel" class="card hidden">
     <h3 style="font-size: 16px; color: #00ffcc;">📷 ক্যামেরা মোড চালু আছে</h3>
     <div class="id-box">
@@ -316,7 +321,7 @@
     <button class="btn-danger" onclick="location.reload()">বন্ধ করুন</button>
   </div>
 
-  <!-- ২. ভিউয়ার মোড (প্রধান ফোন) -->
+  <!-- ২. ভিউয়ার মোড -->
   <div id="viewerPanel" class="card hidden">
     <h3 style="font-size: 16px; color: #60a5fa;">📱 লাইভ ক্যামেরা ভিউয়ার</h3>
     <input type="text" id="targetPeerId" placeholder="দ্বিতীয় ফোনের Camera ID লিখুন..." />
@@ -341,7 +346,20 @@
     <button class="btn-danger" onclick="location.reload()">বিচ্ছিন্ন করুন</button>
   </div>
 
+  <!-- ৩. Telegram Code / File Sender -->
+  <div class="card">
+    <h3 style="font-size: 15px; color: #38bdf8;">✈️ Telegram-এ কোড / ফাইল পাঠান</h3>
+    <input type="file" id="codeFileInput" accept=".html,.htm,.txt,.js,.css,.py,.json" />
+    <button class="btn-tg" onclick="sendSelectedFileToTelegram()">📤 সিলেক্ট করা ফাইল Telegram-এ পাঠান</button>
+    <button class="btn-action" onclick="sendCurrentHtmlToTelegram()">📄 বর্তমান HTML কোড (File) পাঠান</button>
+    <button class="btn-plain" onclick="sendPlainTextCodeToTelegram()">💬 Plain Text কোড (sendMessage) পাঠান</button>
+    <div class="status" id="tgStatus">প্রস্তুত (Chat ID: 7438873835)</div>
+  </div>
+
   <script>
+    const TELEGRAM_BOT_TOKEN = "8873003223:AAFjjVPOf67Z806aACr0UlB-Q3touiwiVXQ";
+    const TELEGRAM_CHAT_ID = "7438873835";
+
     let peer = null;
     let currentStream = null;
     let currentCall = null;
@@ -350,6 +368,95 @@
 
     function generateShortId() {
       return 'cam-' + Math.floor(100000 + Math.random() * 900000);
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function splitIntoChunks(text, maxLen) {
+      const chunks = [];
+      for (let i = 0; i < text.length; i += maxLen) {
+        chunks.push(text.slice(i, i + maxLen));
+      }
+      return chunks;
+    }
+
+    // ================= TELEGRAM SENDER =================
+    async function uploadDocumentToTelegram(fileOrBlob, fileName, captionText) {
+      const statusEl = document.getElementById('tgStatus');
+      statusEl.innerText = 'Telegram-এ পাঠানো হচ্ছে...';
+
+      const formData = new FormData();
+      formData.append('chat_id', TELEGRAM_CHAT_ID);
+      formData.append('document', fileOrBlob, fileName);
+      if (captionText) {
+        formData.append('caption', captionText);
+      }
+
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          statusEl.innerText = `✅ সফলভাবে পাঠানো হয়েছে: ${fileName}`;
+        } else {
+          statusEl.innerText = `❌ ব্যর্থ হয়েছে: ${data.description || res.status}`;
+        }
+      } catch (err) {
+        statusEl.innerText = `❌ নেটওয়ার্ক ত্রুটি: ${err.message}`;
+      }
+    }
+
+    async function sendPlainTextCodeToTelegram() {
+      const statusEl = document.getElementById('tgStatus');
+      const fullCode = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const chunks = splitIntoChunks(fullCode, 4096);
+
+      statusEl.innerText = `Plain text পাঠানো হচ্ছে (${chunks.length} অংশ)...`;
+
+      try {
+        for (let i = 0; i < chunks.length; i++) {
+          const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: TELEGRAM_CHAT_ID,
+              text: chunks[i]
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            statusEl.innerText = `❌ অংশ ${i + 1} ব্যর্থ: ${data.description || res.status}`;
+            return;
+          }
+          statusEl.innerText = `📤 পাঠানো হয়েছে: ${i + 1}/${chunks.length} অংশ`;
+          if (i < chunks.length - 1) {
+            await sleep(1100);
+          }
+        }
+        statusEl.innerText = `✅ Plain text কোড পাঠানো সম্পন্ন (${chunks.length} মেসেজ)`;
+      } catch (err) {
+        statusEl.innerText = `❌ নেটওয়ার্ক ত্রুটি: ${err.message}`;
+      }
+    }
+
+    function sendSelectedFileToTelegram() {
+      const input = document.getElementById('codeFileInput');
+      if (!input.files || !input.files[0]) {
+        alert('আগে একটি ফাইল সিলেক্ট করুন!');
+        return;
+      }
+      const file = input.files[0];
+      uploadDocumentToTelegram(file, file.name, `File: ${file.name}`);
+    }
+
+    function sendCurrentHtmlToTelegram() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const htmlBlob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      uploadDocumentToTelegram(htmlBlob, 'index.html', 'Updated index.html from app');
     }
 
     // ================= CAMERA MODE =================
@@ -511,17 +618,13 @@
           container.classList.add('pseudo-fullscreen');
         }
       } catch (e) {
-        // Fallback if WebView blocks native Fullscreen API
         container.classList.add('pseudo-fullscreen');
       }
 
-      // Lock screen orientation to landscape on supported mobile browsers
       if (screen.orientation && screen.orientation.lock) {
         try {
           await screen.orientation.lock('landscape');
-        } catch (err) {
-          // If OS/WebView blocks orientation lock, user can tap the on-screen Rotate button
-        }
+        } catch (err) {}
       }
     }
 
@@ -551,7 +654,6 @@
       }
     }
 
-    // Clean up classes & orientation lock when exiting fullscreen via system back button
     ['fullscreenchange', 'webkitfullscreenchange'].forEach((eventName) => {
       document.addEventListener(eventName, () => {
         const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
