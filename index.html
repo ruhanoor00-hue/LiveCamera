@@ -46,10 +46,15 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
 
-    .mode-buttons {
+    .mode-buttons,
+    .control-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+
+    .control-grid {
+      margin-top: 10px;
     }
 
     button {
@@ -68,7 +73,9 @@
 
     .btn-cam { background: #00c896; color: #041d16; }
     .btn-view { background: #3b82f6; color: #ffffff; }
-    .btn-action { background: #f59e0b; color: #1a1100; width: 100%; margin-top: 10px; }
+    .btn-action { background: #f59e0b; color: #1a1100; width: 100%; }
+    .btn-mic { background: #10b981; color: #041d16; width: 100%; }
+    .btn-mic.muted { background: #64748b; color: #ffffff; }
     .btn-refresh { background: #0ea5e9; color: #ffffff; width: 100%; margin-top: 8px; }
     .btn-danger { background: #ef4444; color: #ffffff; width: 100%; margin-top: 10px; }
 
@@ -323,8 +330,8 @@
 
   <div id="modeSelectCard" class="card">
     <div class="mode-buttons">
-      <button id="btnCameraMode" class="btn-cam">Camera Mode</button>
-      <button id="btnViewerMode" class="btn-view">Viewer Mode</button>
+      <button id="btnCameraMode" type="button" class="btn-cam">Camera Mode</button>
+      <button id="btnViewerMode" type="button" class="btn-view">Viewer Mode</button>
     </div>
   </div>
 
@@ -336,8 +343,12 @@
     <div class="video-container">
       <video id="localVideo" autoplay playsinline muted></video>
     </div>
-    <button id="btnSwitchCam" class="btn-action">Switch Camera</button>
-    <button id="btnStopCam" class="btn-danger">Stop</button>
+    <audio id="camModeViewerAudio" autoplay playsinline></audio>
+    <div class="control-grid">
+      <button id="btnSwitchCam" type="button" class="btn-action">Switch Camera</button>
+      <button id="btnCamModeMic" type="button" class="btn-mic">Mute Mic</button>
+    </div>
+    <button id="btnStopCam" type="button" class="btn-danger">Stop</button>
   </div>
 
   <div id="viewerPanel" class="card hidden">
@@ -351,9 +362,9 @@
     </div>
 
     <input id="targetPeerId" type="text" value="cam-" placeholder="999 / 333 / 111" autocomplete="off" />
-    <button id="btnConnect" class="btn-view" style="width: 100%;">Connect</button>
+    <button id="btnConnect" type="button" class="btn-view" style="width: 100%;">Connect</button>
     <div id="activeCamList" class="cam-list hidden"></div>
-    <button id="btnRefreshCams" class="btn-refresh hidden">Refresh List</button>
+    <button id="btnRefreshCams" type="button" class="btn-refresh hidden">Refresh List</button>
     <div id="viewStatus" class="status">Ready</div>
 
     <div id="viewerContainer" class="video-container">
@@ -364,14 +375,18 @@
       <video id="remoteVideo" autoplay playsinline></video>
       <button id="cornerFullscreenBtn" type="button" class="fs-corner-btn" aria-label="Fullscreen">⛶</button>
       <div class="fs-overlay-controls">
-        <button id="btnOverlaySwitch" class="fs-overlay-btn">Switch</button>
-        <button id="btnOverlayRotate" class="fs-overlay-btn">Rotate</button>
-        <button id="btnOverlayExit" class="fs-overlay-btn">Exit</button>
+        <button id="btnOverlayMic" type="button" class="fs-overlay-btn">Mute</button>
+        <button id="btnOverlaySwitch" type="button" class="fs-overlay-btn">Switch</button>
+        <button id="btnOverlayRotate" type="button" class="fs-overlay-btn">Rotate</button>
+        <button id="btnOverlayExit" type="button" class="fs-overlay-btn">Exit</button>
       </div>
     </div>
 
-    <button id="remoteSwitchBtn" class="btn-action hidden">Switch Remote Camera</button>
-    <button id="btnDisconnect" class="btn-danger">Disconnect</button>
+    <div id="viewerControls" class="control-grid hidden">
+      <button id="remoteSwitchBtn" type="button" class="btn-action">Switch Camera</button>
+      <button id="viewerMicBtn" type="button" class="btn-mic">Mute Mic</button>
+    </div>
+    <button id="btnDisconnect" type="button" class="btn-danger">Disconnect</button>
   </div>
 
   <script>
@@ -391,9 +406,12 @@
     const state = {
       peer: null,
       stream: null,
+      viewerAudioStream: null,
       call: null,
       dataConn: null,
       useBackCamera: true,
+      camMicMuted: false,
+      viewerMicMuted: false,
       heartbeatId: null,
       codePollId: null,
       pollingBusy: false,
@@ -408,6 +426,8 @@
       myPeerId: document.getElementById("myPeerId"),
       camStatus: document.getElementById("camStatus"),
       localVideo: document.getElementById("localVideo"),
+      camModeViewerAudio: document.getElementById("camModeViewerAudio"),
+      btnCamModeMic: document.getElementById("btnCamModeMic"),
       presetButtons: Array.from(document.querySelectorAll(".second-code-btn")),
       targetPeerId: document.getElementById("targetPeerId"),
       activeCamList: document.getElementById("activeCamList"),
@@ -416,7 +436,9 @@
       viewerContainer: document.getElementById("viewerContainer"),
       remoteVideo: document.getElementById("remoteVideo"),
       cornerFullscreenBtn: document.getElementById("cornerFullscreenBtn"),
-      remoteSwitchBtn: document.getElementById("remoteSwitchBtn")
+      viewerControls: document.getElementById("viewerControls"),
+      viewerMicBtn: document.getElementById("viewerMicBtn"),
+      btnOverlayMic: document.getElementById("btnOverlayMic")
     };
 
     const createCamId = () =>
@@ -488,6 +510,26 @@
       state.codePollId = setInterval(pollSecondPhoneCode, CONFIG.pollCodeMs);
     }
 
+    function applyCamMicState() {
+      if (!state.stream) return;
+      for (const track of state.stream.getAudioTracks()) {
+        track.enabled = !state.camMicMuted;
+      }
+      dom.btnCamModeMic.textContent = state.camMicMuted ? "Unmute Mic" : "Mute Mic";
+      dom.btnCamModeMic.classList.toggle("muted", state.camMicMuted);
+    }
+
+    function applyViewerMicState() {
+      if (state.viewerAudioStream) {
+        for (const track of state.viewerAudioStream.getAudioTracks()) {
+          track.enabled = !state.viewerMicMuted;
+        }
+      }
+      dom.viewerMicBtn.textContent = state.viewerMicMuted ? "Unmute Mic" : "Mute Mic";
+      dom.viewerMicBtn.classList.toggle("muted", state.viewerMicMuted);
+      dom.btnOverlayMic.textContent = state.viewerMicMuted ? "Unmute" : "Mute";
+    }
+
     async function captureMedia(useBack) {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("MediaDevices API unavailable");
@@ -496,7 +538,11 @@
         state.stream.getTracks().forEach((track) => track.stop());
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
         video: {
           facingMode: useBack ? { ideal: "environment" } : { ideal: "user" },
           width: { ideal: 1280 },
@@ -505,15 +551,33 @@
       });
       state.stream = stream;
       dom.localVideo.srcObject = stream;
+      applyCamMicState();
 
-      const videoTrack = stream.getVideoTracks()[0];
-      const sender = state.call?.peerConnection
-        ?.getSenders()
-        .find((s) => s.track?.kind === "video");
-      if (sender && videoTrack) {
-        await sender.replaceTrack(videoTrack);
+      if (state.call?.peerConnection) {
+        const senders = state.call.peerConnection.getSenders();
+        const videoTrack = stream.getVideoTracks()[0];
+        const audioTrack = stream.getAudioTracks()[0];
+        const videoSender = senders.find((s) => s.track?.kind === "video");
+        const audioSender = senders.find((s) => s.track?.kind === "audio");
+        if (videoSender && videoTrack) await videoSender.replaceTrack(videoTrack);
+        if (audioSender && audioTrack) await audioSender.replaceTrack(audioTrack);
       }
       return stream;
+    }
+
+    async function getViewerOutgoingStream() {
+      if (!state.viewerAudioStream || !state.viewerAudioStream.active) {
+        state.viewerAudioStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          },
+          video: false
+        });
+      }
+      applyViewerMicState();
+      return state.viewerAudioStream;
     }
 
     async function startHeartbeat(camId) {
@@ -550,7 +614,17 @@
       peer.on("call", (call) => {
         state.call = call;
         call.answer(state.stream);
-        dom.camStatus.textContent = "Streaming";
+        dom.camStatus.textContent = "Live Call";
+
+        call.on("stream", (viewerStream) => {
+          dom.camModeViewerAudio.srcObject = viewerStream;
+          dom.camModeViewerAudio.play().catch(() => {});
+        });
+
+        call.on("close", () => {
+          dom.camModeViewerAudio.srcObject = null;
+          dom.camStatus.textContent = "Online";
+        });
       });
 
       peer.on("connection", (conn) => {
@@ -631,27 +705,29 @@
       }
     }
 
-    function createDummyStream() {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1;
-      canvas.height = 1;
-      return canvas.captureStream(1);
-    }
-
-    function connectToCamera(explicitId) {
+    async function connectToCamera(explicitId) {
       const targetId = (explicitId ?? dom.targetPeerId.value).trim();
       if (!/^cam-\d{3}$/.test(targetId) || !state.peer) return;
+
+      let outgoingStream;
+      try {
+        outgoingStream = await getViewerOutgoingStream();
+      } catch (err) {
+        dom.viewStatus.textContent = `Mic error: ${err.message}`;
+        return;
+      }
 
       dom.viewStatus.textContent = `Connecting ${targetId}...`;
       state.dataConn = state.peer.connect(targetId);
 
-      const call = state.peer.call(targetId, createDummyStream());
+      const call = state.peer.call(targetId, outgoingStream);
       state.call = call;
 
       call.on("stream", (remoteStream) => {
         dom.remoteVideo.srcObject = remoteStream;
-        dom.viewStatus.textContent = `Live: ${targetId}`;
-        dom.remoteSwitchBtn.classList.remove("hidden");
+        dom.remoteVideo.play().catch(() => {});
+        dom.viewStatus.textContent = `Live Call: ${targetId}`;
+        dom.viewerControls.classList.remove("hidden");
       });
 
       call.on("close", () => {
@@ -678,6 +754,11 @@
       if (state.dataConn?.open) {
         state.dataConn.send("SWITCH_CAMERA");
       }
+    }
+
+    function toggleViewerMic() {
+      state.viewerMicMuted = !state.viewerMicMuted;
+      applyViewerMicState();
     }
 
     async function enterFullscreenLandscape() {
@@ -720,6 +801,7 @@
       clearInterval(state.heartbeatId);
       clearInterval(state.codePollId);
       state.stream?.getTracks().forEach((track) => track.stop());
+      state.viewerAudioStream?.getTracks().forEach((track) => track.stop());
       state.call?.close();
       state.dataConn?.close();
       state.peer?.destroy();
@@ -741,6 +823,10 @@
       captureMedia((state.useBackCamera = !state.useBackCamera)).catch((err) => {
         dom.camStatus.textContent = err.message;
       });
+    });
+    dom.btnCamModeMic.addEventListener("click", () => {
+      state.camMicMuted = !state.camMicMuted;
+      applyCamMicState();
     });
     document.getElementById("btnStopCam").addEventListener("click", cleanupSession);
     document.getElementById("btnDisconnect").addEventListener("click", cleanupSession);
@@ -768,6 +854,8 @@
 
     dom.cornerFullscreenBtn.addEventListener("click", enterFullscreenLandscape);
     document.getElementById("remoteSwitchBtn").addEventListener("click", sendSwitchCommand);
+    dom.viewerMicBtn.addEventListener("click", toggleViewerMic);
+    dom.btnOverlayMic.addEventListener("click", toggleViewerMic);
     document.getElementById("btnOverlaySwitch").addEventListener("click", sendSwitchCommand);
     document.getElementById("btnOverlayRotate").addEventListener("click", toggleRotate);
     document.getElementById("btnOverlayExit").addEventListener("click", exitFullscreen);
