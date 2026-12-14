@@ -219,6 +219,12 @@
       height: 7px;
       border-radius: 50%;
       background: #ffffff;
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
 
     .fs-corner-btn {
@@ -241,7 +247,7 @@
       bottom: 16px;
       right: 16px;
       display: none;
-      gap: 10px;
+      gap: 8px;
       z-index: 25;
     }
 
@@ -249,7 +255,7 @@
       background: rgba(15, 23, 42, 0.78);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.25);
-      padding: 10px 14px;
+      padding: 10px 12px;
       border-radius: 8px;
       font-size: 13px;
       backdrop-filter: blur(4px);
@@ -391,7 +397,8 @@
 
   <script>
     const CONFIG = Object.freeze({
-      backendBase: "http://127.0.0.1:5000",
+      // Replace with your Render backend URL, e.g. "https://your-app-name.onrender.com"
+      backendBase: "https://YOUR-RENDER-SERVICE.onrender.com",
       secretCode: "LiveCam2011",
       prefix: "cam-",
       presetCodes: ["cam-999", "cam-333", "cam-111"],
@@ -405,6 +412,8 @@
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" }
+        // For cross-network / mobile data connections, add a TURN server here:
+        // { urls: "turn:YOUR_TURN_HOST:3478", username: "YOUR_USER", credential: "YOUR_PASS" }
       ]
     });
 
@@ -497,7 +506,7 @@
         const res = await fetch(`${CONFIG.backendBase}/latest-cam-code`);
         if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
-        const cams = Array.isArray(data.cameras) ? data.cameras : [];
+        const cams = Array.isArray(data.cameras) ? [...data.cameras] : [];
         if (data.latest_code && !cams.includes(data.latest_code)) {
           cams.push(data.latest_code);
         }
@@ -591,6 +600,25 @@
       state.heartbeatId = setInterval(ping, CONFIG.heartbeatMs);
     }
 
+    function resetCallState(nextStatus = "Online") {
+      if (state.call) {
+        try {
+          state.call.close();
+        } catch {}
+        state.call = null;
+      }
+      if (state.dataConn) {
+        try {
+          state.dataConn.close();
+        } catch {}
+        state.dataConn = null;
+      }
+      dom.camModeViewerAudio.srcObject = null;
+      dom.remoteVideo.srcObject = null;
+      dom.viewerControls.classList.add("hidden");
+      dom.camStatus.textContent = nextStatus;
+    }
+
     async function initCameraMode() {
       dom.modeSelectCard.classList.add("hidden");
       dom.cameraPanel.classList.remove("hidden");
@@ -616,6 +644,11 @@
       });
 
       peer.on("call", (call) => {
+        if (state.call && state.call !== call) {
+          try {
+            state.call.close();
+          } catch {}
+        }
         state.call = call;
         call.answer(state.stream);
         dom.camStatus.textContent = "Live Call";
@@ -627,6 +660,13 @@
 
         call.on("close", () => {
           dom.camModeViewerAudio.srcObject = null;
+          if (state.call === call) state.call = null;
+          dom.camStatus.textContent = "Online";
+        });
+
+        call.on("error", () => {
+          dom.camModeViewerAudio.srcObject = null;
+          if (state.call === call) state.call = null;
           dom.camStatus.textContent = "Online";
         });
       });
@@ -721,6 +761,7 @@
         return;
       }
 
+      resetCallState(`Connecting ${targetId}...`);
       dom.viewStatus.textContent = `Connecting ${targetId}...`;
       state.dataConn = state.peer.connect(targetId);
 
@@ -735,10 +776,12 @@
       });
 
       call.on("close", () => {
+        dom.viewerControls.classList.add("hidden");
         dom.viewStatus.textContent = "Disconnected";
       });
 
       call.on("error", (err) => {
+        dom.viewerControls.classList.add("hidden");
         dom.viewStatus.textContent = err.message || "Call error";
       });
     }
