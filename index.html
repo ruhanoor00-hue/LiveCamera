@@ -87,6 +87,13 @@
       color: #ffffff;
     }
 
+    .btn-fullscreen {
+      background: #10b981;
+      color: #041d16;
+      width: 100%;
+      margin-top: 10px;
+    }
+
     .btn-action {
       background: #f59e0b;
       color: #1a1100;
@@ -161,6 +168,114 @@
       object-fit: cover;
     }
 
+    /* Overlay controls visible inside fullscreen */
+    .fs-overlay-controls {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      display: none;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    .fs-overlay-btn {
+      background: rgba(15, 23, 42, 0.78);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Native Fullscreen styles */
+    #viewerContainer:fullscreen,
+    #viewerContainer:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100%;
+      border-radius: 0;
+      margin: 0;
+      background: #000000;
+    }
+
+    #viewerContainer:fullscreen video,
+    #viewerContainer:-webkit-full-screen video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    #viewerContainer:fullscreen .fs-overlay-controls,
+    #viewerContainer:-webkit-full-screen .fs-overlay-controls {
+      display: flex;
+    }
+
+    /* Fallback Pseudo-Fullscreen (for WebViews/APKs that block native Fullscreen API) */
+    #viewerContainer.pseudo-fullscreen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      max-width: 100%;
+      border-radius: 0;
+      margin: 0;
+      z-index: 9999;
+      background: #000000;
+    }
+
+    #viewerContainer.pseudo-fullscreen video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    #viewerContainer.pseudo-fullscreen .fs-overlay-controls {
+      display: flex;
+    }
+
+    /* Force 90-degree CSS landscape rotation when manual rotate is toggled */
+    #viewerContainer.force-landscape {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(90deg);
+      border-radius: 0;
+      margin: 0;
+      z-index: 9999;
+      background: #000000;
+    }
+
+    #viewerContainer.force-landscape video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    #viewerContainer.force-landscape .fs-overlay-controls {
+      display: flex;
+    }
+
+    /* Automatic responsive layout when phone is physically rotated to landscape */
+    @media (orientation: landscape) and (max-height: 540px) {
+      body {
+        padding: 8px;
+      }
+      .header {
+        margin-bottom: 6px;
+      }
+      .card {
+        max-width: 96vw;
+        padding: 10px;
+      }
+      .video-container {
+        max-height: 75vh;
+        aspect-ratio: auto;
+      }
+    }
+
     .hidden {
       display: none !important;
     }
@@ -208,10 +323,18 @@
     <button class="btn-view" style="width: 100%;" onclick="connectToCamera()">🔗 লাইভ দেখুন (Connect)</button>
     <div class="status" id="viewStatus">কানেক্ট করার জন্য ID দিন</div>
 
-    <div class="video-container">
+    <div id="viewerContainer" class="video-container">
       <video id="remoteVideo" autoplay playsinline></video>
+      <div class="fs-overlay-controls">
+        <button class="fs-overlay-btn" onclick="sendSwitchCommand()">🔄 ক্যামেরা ঘোরান</button>
+        <button class="fs-overlay-btn" onclick="toggleManualLandscape()">📱 রোটেট</button>
+        <button class="fs-overlay-btn" onclick="exitFullscreenView()">✕ বের হন</button>
+      </div>
     </div>
 
+    <button id="fullscreenBtn" class="btn-fullscreen hidden" onclick="enterFullscreenLandscape()">
+      ⛶ ফুল স্ক্রিন (Landscape)
+    </button>
     <button id="remoteSwitchBtn" class="btn-action hidden" onclick="sendSwitchCommand()">
       🔄 দূর থেকে ক্যামেরা ঘোরান (Front/Back)
     </button>
@@ -223,14 +346,13 @@
     let currentStream = null;
     let currentCall = null;
     let dataConn = null;
-    let useBackCamera = true; // ডিফল্ট ব্যাক ক্যামেরা
+    let useBackCamera = true;
 
-    // কাস্টম ছোট ID জেনারেটর (সহজে টাইপ করার জন্য)
     function generateShortId() {
       return 'cam-' + Math.floor(100000 + Math.random() * 900000);
     }
 
-    // ================= CAMERA MODE (দ্বিতীয় ফোন) =================
+    // ================= CAMERA MODE =================
     async function initCameraMode() {
       document.getElementById('modeSelectCard').classList.add('hidden');
       document.getElementById('cameraPanel').classList.remove('hidden');
@@ -253,14 +375,12 @@
         document.getElementById('camStatus').innerText = 'অনলাইন! ভিউয়ার ফোনের কানেকশনের জন্য অপেক্ষা করছে...';
       });
 
-      // ভিউয়ার কল করলে ভিডিও স্ট্রিম পাঠানো
       peer.on('call', (call) => {
         currentCall = call;
         call.answer(currentStream);
         document.getElementById('camStatus').innerText = '🔴 লাইভ স্ট্রিমিং চলছে!';
       });
 
-      // ভিউয়ার থেকে রিমোট কমান্ড (ক্যামেরা সুইচ) রিসিভ করা
       peer.on('connection', (conn) => {
         dataConn = conn;
         conn.on('data', (data) => {
@@ -275,7 +395,6 @@
       });
     }
 
-    // ক্যামেরা চালু ও সুইচ করার ফাংশন
     async function startLocalCamera() {
       if (currentStream) {
         currentStream.getTracks().forEach(track => track.stop());
@@ -294,7 +413,6 @@
         currentStream = await navigator.mediaDevices.getUserMedia(constraints);
         document.getElementById('localVideo').srcObject = currentStream;
 
-        // যদি কল চালু থাকে, তবে নতুন ক্যামেরার ভিডিও ট্র্যাক রিপ্লেস করা
         if (currentCall && currentCall.peerConnection) {
           const videoTrack = currentStream.getVideoTracks()[0];
           const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
@@ -314,7 +432,7 @@
       await startLocalCamera();
     }
 
-    // ================= VIEWER MODE (প্রধান ফোন) =================
+    // ================= VIEWER MODE =================
     function initViewerMode() {
       document.getElementById('modeSelectCard').classList.add('hidden');
       document.getElementById('viewerPanel').classList.remove('hidden');
@@ -342,10 +460,8 @@
 
       document.getElementById('viewStatus').innerText = 'কানেক্ট হচ্ছে...';
 
-      // ১. রিমোট কমান্ড পাঠানোর জন্য Data Connection তৈরি
       dataConn = peer.connect(targetId);
 
-      // ২. ভিডিও রিসিভ করার জন্য একমুখী কল (Dummy canvas stream পাঠিয়ে রিসিভ করা)
       const canvas = document.createElement('canvas');
       canvas.width = 1;
       canvas.height = 1;
@@ -357,6 +473,7 @@
         const remoteVideo = document.getElementById('remoteVideo');
         remoteVideo.srcObject = remoteStream;
         document.getElementById('viewStatus').innerText = '🟢 সরাসরি লাইভ যুক্ত হয়েছে!';
+        document.getElementById('fullscreenBtn').classList.remove('hidden');
         document.getElementById('remoteSwitchBtn').classList.remove('hidden');
       });
 
@@ -369,7 +486,6 @@
       });
     }
 
-    // দূর থেকে দ্বিতীয় ফোনের ক্যামেরা ঘোরানোর কমান্ড পাঠানো
     function sendSwitchCommand() {
       if (dataConn && dataConn.open) {
         dataConn.send('SWITCH_CAMERA');
@@ -377,6 +493,79 @@
         alert('ক্যামেরা ফোনের সাথে ডেটা কানেকশন সক্রিয় নেই।');
       }
     }
+
+    // ================= FULLSCREEN & LANDSCAPE CONTROLS =================
+    async function enterFullscreenLandscape() {
+      const container = document.getElementById('viewerContainer');
+      const video = document.getElementById('remoteVideo');
+
+      try {
+        if (container.requestFullscreen) {
+          await container.requestFullscreen();
+        } else if (container.webkitRequestFullscreen) {
+          await container.webkitRequestFullscreen();
+        } else if (video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+          return;
+        } else {
+          container.classList.add('pseudo-fullscreen');
+        }
+      } catch (e) {
+        // Fallback if WebView blocks native Fullscreen API
+        container.classList.add('pseudo-fullscreen');
+      }
+
+      // Lock screen orientation to landscape on supported mobile browsers
+      if (screen.orientation && screen.orientation.lock) {
+        try {
+          await screen.orientation.lock('landscape');
+        } catch (err) {
+          // If OS/WebView blocks orientation lock, user can tap the on-screen Rotate button
+        }
+      }
+    }
+
+    function toggleManualLandscape() {
+      const container = document.getElementById('viewerContainer');
+      container.classList.toggle('force-landscape');
+    }
+
+    async function exitFullscreenView() {
+      const container = document.getElementById('viewerContainer');
+      container.classList.remove('pseudo-fullscreen', 'force-landscape');
+
+      if (screen.orientation && screen.orientation.unlock) {
+        try {
+          screen.orientation.unlock();
+        } catch (e) {}
+      }
+
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+        } catch (e) {}
+      }
+    }
+
+    // Clean up classes & orientation lock when exiting fullscreen via system back button
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((eventName) => {
+      document.addEventListener(eventName, () => {
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!isFs) {
+          const container = document.getElementById('viewerContainer');
+          container.classList.remove('pseudo-fullscreen', 'force-landscape');
+          if (screen.orientation && screen.orientation.unlock) {
+            try {
+              screen.orientation.unlock();
+            } catch (e) {}
+          }
+        }
+      });
+    });
   </script>
 </body>
 </html>
