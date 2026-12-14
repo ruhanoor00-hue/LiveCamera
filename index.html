@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Live CCTV Stream - RUHAN</title>
+  <!-- PeerJS Library -->
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: #0b0f19;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, #ff0055, #00ffcc, #ffaa00, #ff0055);
+      background-size: 300% 300%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: rgbGlow 4s ease infinite;
+    }
+
+    @keyframes rgbGlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .card {
+      background: #151c2c;
+      border: 1px solid #26314a;
+      border-radius: 14px;
+      padding: 16px;
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .mode-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-cam {
+      background: #00c896;
+      color: #041d16;
+    }
+
+    .btn-view {
+      background: #3b82f6;
+      color: #ffffff;
+    }
+
+    .btn-action {
+      background: #f59e0b;
+      color: #1a1100;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    .btn-danger {
+      background: #ef4444;
+      color: #ffffff;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 15px;
+      margin-top: 8px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #3b82f6;
+    }
+
+    .id-box {
+      background: #0f172a;
+      border: 1px dashed #00c896;
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      margin-top: 10px;
+      word-break: break-all;
+    }
+
+    .id-text {
+      font-size: 18px;
+      font-weight: bold;
+      color: #00ffcc;
+      user-select: all;
+    }
+
+    .status {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    .video-container {
+      position: relative;
+      width: 100%;
+      background: #000000;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-top: 12px;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="brand">RUHAN LIVE CCTV</div>
+    <p style="font-size: 12px; color: #94a3b8;">P2P Real-Time Camera Stream</p>
+  </div>
+
+  <!-- মোড সিলেকশন -->
+  <div id="modeSelectCard" class="card">
+    <p style="margin-bottom: 10px; font-size: 14px; color: #cbd5e1; text-align: center;">
+      এই ফোনটি কীভাবে ব্যবহার করতে চান?
+    </p>
+    <div class="mode-buttons">
+      <button class="btn-cam" onclick="initCameraMode()">📷 ক্যামেরা ফোন</button>
+      <button class="btn-view" onclick="initViewerMode()">📱 ভিউয়ার ফোন</button>
+    </div>
+  </div>
+
+  <!-- ১. ক্যামেরা মোড (দ্বিতীয় ফোন) -->
+  <div id="cameraPanel" class="card hidden">
+    <h3 style="font-size: 16px; color: #00ffcc;">📷 ক্যামেরা মোড চালু আছে</h3>
+    <div class="id-box">
+      <div style="font-size: 12px; color: #94a3b8;">আপনার Camera ID (অন্য ফোনে দিন):</div>
+      <div id="myPeerId" class="id-text">ID তৈরি হচ্ছে...</div>
+    </div>
+    <div class="status" id="camStatus">অপেক্ষা করা হচ্ছে...</div>
+
+    <div class="video-container">
+      <video id="localVideo" autoplay playsinline muted></video>
+    </div>
+
+    <button class="btn-action" onclick="switchCamera()">🔄 ফ্রন্ট / ব্যাক ক্যামেরা পরিবর্তন</button>
+    <button class="btn-danger" onclick="location.reload()">বন্ধ করুন</button>
+  </div>
+
+  <!-- ২. ভিউয়ার মোড (প্রধান ফোন) -->
+  <div id="viewerPanel" class="card hidden">
+    <h3 style="font-size: 16px; color: #60a5fa;">📱 লাইভ ক্যামেরা ভিউয়ার</h3>
+    <input type="text" id="targetPeerId" placeholder="দ্বিতীয় ফোনের Camera ID লিখুন..." />
+    <button class="btn-view" style="width: 100%;" onclick="connectToCamera()">🔗 লাইভ দেখুন (Connect)</button>
+    <div class="status" id="viewStatus">কানেক্ট করার জন্য ID দিন</div>
+
+    <div class="video-container">
+      <video id="remoteVideo" autoplay playsinline></video>
+    </div>
+
+    <button id="remoteSwitchBtn" class="btn-action hidden" onclick="sendSwitchCommand()">
+      🔄 দূর থেকে ক্যামেরা ঘোরান (Front/Back)
+    </button>
+    <button class="btn-danger" onclick="location.reload()">বিচ্ছিন্ন করুন</button>
+  </div>
+
+  <script>
+    let peer = null;
+    let currentStream = null;
+    let currentCall = null;
+    let dataConn = null;
+    let useBackCamera = true; // ডিফল্ট ব্যাক ক্যামেরা
+
+    // কাস্টম ছোট ID জেনারেটর (সহজে টাইপ করার জন্য)
+    function generateShortId() {
+      return 'cam-' + Math.floor(100000 + Math.random() * 900000);
+    }
+
+    // ================= CAMERA MODE (দ্বিতীয় ফোন) =================
+    async function initCameraMode() {
+      document.getElementById('modeSelectCard').classList.add('hidden');
+      document.getElementById('cameraPanel').classList.remove('hidden');
+
+      const started = await startLocalCamera();
+      if (!started) return;
+
+      const customId = generateShortId();
+      peer = new Peer(customId, {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      });
+
+      peer.on('open', (id) => {
+        document.getElementById('myPeerId').innerText = id;
+        document.getElementById('camStatus').innerText = 'অনলাইন! ভিউয়ার ফোনের কানেকশনের জন্য অপেক্ষা করছে...';
+      });
+
+      // ভিউয়ার কল করলে ভিডিও স্ট্রিম পাঠানো
+      peer.on('call', (call) => {
+        currentCall = call;
+        call.answer(currentStream);
+        document.getElementById('camStatus').innerText = '🔴 লাইভ স্ট্রিমিং চলছে!';
+      });
+
+      // ভিউয়ার থেকে রিমোট কমান্ড (ক্যামেরা সুইচ) রিসিভ করা
+      peer.on('connection', (conn) => {
+        dataConn = conn;
+        conn.on('data', (data) => {
+          if (data === 'SWITCH_CAMERA') {
+            switchCamera();
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        document.getElementById('camStatus').innerText = 'ত্রুটি: ' + err.type;
+      });
+    }
+
+    // ক্যামেরা চালু ও সুইচ করার ফাংশন
+    async function startLocalCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+
+      const constraints = {
+        audio: true,
+        video: {
+          facingMode: useBackCamera ? { ideal: 'environment' } : { ideal: 'user' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      };
+
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        document.getElementById('localVideo').srcObject = currentStream;
+
+        // যদি কল চালু থাকে, তবে নতুন ক্যামেরার ভিডিও ট্র্যাক রিপ্লেস করা
+        if (currentCall && currentCall.peerConnection) {
+          const videoTrack = currentStream.getVideoTracks()[0];
+          const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) {
+            sender.replaceTrack(videoTrack);
+          }
+        }
+        return true;
+      } catch (err) {
+        alert('ক্যামেরা চালু করা যায়নি! পারমিশন এবং HTTPS চেক করুন।\nError: ' + err.message);
+        return false;
+      }
+    }
+
+    async function switchCamera() {
+      useBackCamera = !useBackCamera;
+      await startLocalCamera();
+    }
+
+    // ================= VIEWER MODE (প্রধান ফোন) =================
+    function initViewerMode() {
+      document.getElementById('modeSelectCard').classList.add('hidden');
+      document.getElementById('viewerPanel').classList.remove('hidden');
+
+      peer = new Peer({
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      });
+
+      peer.on('open', () => {
+        document.getElementById('viewStatus').innerText = 'প্রস্তুত! দ্বিতীয় ফোনের Camera ID দিয়ে Connect চাপুন।';
+      });
+    }
+
+    function connectToCamera() {
+      const targetId = document.getElementById('targetPeerId').value.trim();
+      if (!targetId) {
+        alert('দয়া করে Camera ID লিখুন!');
+        return;
+      }
+
+      document.getElementById('viewStatus').innerText = 'কানেক্ট হচ্ছে...';
+
+      // ১. রিমোট কমান্ড পাঠানোর জন্য Data Connection তৈরি
+      dataConn = peer.connect(targetId);
+
+      // ২. ভিডিও রিসিভ করার জন্য একমুখী কল (Dummy canvas stream পাঠিয়ে রিসিভ করা)
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const dummyStream = canvas.captureStream(1);
+
+      const call = peer.call(targetId, dummyStream);
+
+      call.on('stream', (remoteStream) => {
+        const remoteVideo = document.getElementById('remoteVideo');
+        remoteVideo.srcObject = remoteStream;
+        document.getElementById('viewStatus').innerText = '🟢 সরাসরি লাইভ যুক্ত হয়েছে!';
+        document.getElementById('remoteSwitchBtn').classList.remove('hidden');
+      });
+
+      call.on('close', () => {
+        document.getElementById('viewStatus').innerText = 'সংযোগ বিচ্ছিন্ন হয়েছে।';
+      });
+
+      call.on('error', (err) => {
+        document.getElementById('viewStatus').innerText = 'কানেকশন এরর: ' + err;
+      });
+    }
+
+    // দূর থেকে দ্বিতীয় ফোনের ক্যামেরা ঘোরানোর কমান্ড পাঠানো
+    function sendSwitchCommand() {
+      if (dataConn && dataConn.open) {
+        dataConn.send('SWITCH_CAMERA');
+      } else {
+        alert('ক্যামেরা ফোনের সাথে ডেটা কানেকশন সক্রিয় নেই।');
+      }
+    }
+  </script>
+</body>
+</html>
