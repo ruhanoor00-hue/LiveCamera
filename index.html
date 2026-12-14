@@ -72,6 +72,45 @@
     .btn-refresh { background: #0ea5e9; color: #ffffff; width: 100%; margin-top: 8px; }
     .btn-danger { background: #ef4444; color: #ffffff; width: 100%; margin-top: 10px; }
 
+    .code-option-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .code-option-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .second-code-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .second-code-btn {
+      background: #132238;
+      color: #64748b;
+      border: 1px dashed #334155;
+      padding: 10px 8px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .second-code-btn.online {
+      color: #00ffcc;
+      border-color: #00c896;
+      background: #0f293a;
+    }
+
     input {
       width: 100%;
       padding: 12px;
@@ -302,7 +341,16 @@
   </div>
 
   <div id="viewerPanel" class="card hidden">
-    <input id="targetPeerId" type="text" value="cam-" placeholder="cam-123" autocomplete="off" />
+    <div id="secondPhoneCodeBox" class="code-option-box">
+      <div class="code-option-label">Second Phone Codes</div>
+      <div class="second-code-grid">
+        <button type="button" class="second-code-btn" data-cam="cam-999">cam-999</button>
+        <button type="button" class="second-code-btn" data-cam="cam-333">cam-333</button>
+        <button type="button" class="second-code-btn" data-cam="cam-111">cam-111</button>
+      </div>
+    </div>
+
+    <input id="targetPeerId" type="text" value="cam-" placeholder="999 / 333 / 111" autocomplete="off" />
     <button id="btnConnect" class="btn-view" style="width: 100%;">Connect</button>
     <div id="activeCamList" class="cam-list hidden"></div>
     <button id="btnRefreshCams" class="btn-refresh hidden">Refresh List</button>
@@ -331,7 +379,9 @@
       backendBase: "http://127.0.0.1:5000",
       secretCode: "LiveCam2011",
       prefix: "cam-",
+      presetCodes: ["cam-999", "cam-333", "cam-111"],
       heartbeatMs: 5000,
+      pollCodeMs: 3000,
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" }
@@ -345,7 +395,10 @@
       dataConn: null,
       useBackCamera: true,
       heartbeatId: null,
-      unlockedSecret: ""
+      codePollId: null,
+      pollingBusy: false,
+      unlockedSecret: "",
+      onlineCodes: new Set()
     };
 
     const dom = {
@@ -355,6 +408,7 @@
       myPeerId: document.getElementById("myPeerId"),
       camStatus: document.getElementById("camStatus"),
       localVideo: document.getElementById("localVideo"),
+      presetButtons: Array.from(document.querySelectorAll(".second-code-btn")),
       targetPeerId: document.getElementById("targetPeerId"),
       activeCamList: document.getElementById("activeCamList"),
       btnRefreshCams: document.getElementById("btnRefreshCams"),
@@ -365,7 +419,8 @@
       remoteSwitchBtn: document.getElementById("remoteSwitchBtn")
     };
 
-    const createCamId = () => `cam-${crypto.getRandomValues(new Uint32Array(1))[0] % 900 + 100}`;
+    const createCamId = () =>
+      CONFIG.presetCodes[crypto.getRandomValues(new Uint32Array(1))[0] % CONFIG.presetCodes.length];
 
     function formatIdInput() {
       const raw = dom.targetPeerId.value;
@@ -399,6 +454,38 @@
         throw new Error(data.error || `HTTP ${response.status}`);
       }
       return data;
+    }
+
+    function syncPresetButtons(cameras) {
+      state.onlineCodes = new Set(cameras || []);
+      for (const btn of dom.presetButtons) {
+        btn.classList.toggle("online", state.onlineCodes.has(btn.dataset.cam));
+      }
+    }
+
+    async function pollSecondPhoneCode() {
+      if (state.pollingBusy || document.hidden) return;
+      state.pollingBusy = true;
+      try {
+        const res = await fetch(`${CONFIG.backendBase}/latest-cam-code`);
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const cams = Array.isArray(data.cameras) ? data.cameras : [];
+        if (data.latest_code && !cams.includes(data.latest_code)) {
+          cams.push(data.latest_code);
+        }
+        syncPresetButtons(cams);
+      } catch {
+        // Keep current button states on transient network error
+      } finally {
+        state.pollingBusy = false;
+      }
+    }
+
+    function startSecondPhoneCodePolling() {
+      clearInterval(state.codePollId);
+      pollSecondPhoneCode();
+      state.codePollId = setInterval(pollSecondPhoneCode, CONFIG.pollCodeMs);
     }
 
     async function captureMedia(useBack) {
@@ -492,6 +579,7 @@
 
       peer.on("open", () => {
         dom.viewStatus.textContent = "Ready";
+        startSecondPhoneCodePolling();
       });
 
       peer.on("error", (err) => {
@@ -502,6 +590,7 @@
     function renderCameraList(cameras) {
       dom.activeCamList.replaceChildren();
       dom.btnRefreshCams.classList.remove("hidden");
+      syncPresetButtons(cameras);
 
       if (!cameras.length) {
         dom.activeCamList.classList.add("hidden");
@@ -629,6 +718,7 @@
 
     function cleanupSession() {
       clearInterval(state.heartbeatId);
+      clearInterval(state.codePollId);
       state.stream?.getTracks().forEach((track) => track.stop());
       state.call?.close();
       state.dataConn?.close();
@@ -638,6 +728,15 @@
 
     document.getElementById("btnCameraMode").addEventListener("click", initCameraMode);
     document.getElementById("btnViewerMode").addEventListener("click", initViewerMode);
+
+    for (const btn of dom.presetButtons) {
+      btn.addEventListener("click", () => {
+        const camId = btn.dataset.cam;
+        dom.targetPeerId.value = camId;
+        connectToCamera(camId);
+      });
+    }
+
     document.getElementById("btnSwitchCam").addEventListener("click", () => {
       captureMedia((state.useBackCamera = !state.useBackCamera)).catch((err) => {
         dom.camStatus.textContent = err.message;
@@ -658,6 +757,12 @@
     dom.targetPeerId.addEventListener("keydown", (e) => {
       if (e.key === "Backspace" && dom.targetPeerId.selectionStart <= CONFIG.prefix.length && dom.targetPeerId.value.startsWith(CONFIG.prefix)) {
         e.preventDefault();
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.codePollId) {
+        pollSecondPhoneCode();
       }
     });
 
