@@ -124,6 +124,25 @@
       border-color: #3b82f6;
     }
 
+    .cam-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .cam-item-btn {
+      width: 100%;
+      text-align: left;
+      background: #0f172a;
+      color: #00ffcc;
+      border: 1px solid #2563eb;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
     .id-box {
       background: #0f172a;
       border: 1px dashed #00c896;
@@ -293,7 +312,7 @@
     </div>
   </div>
 
-  <!-- ১. ক্যামেরা মোড (দ্বিতীয় ফোন) -->
+  <!-- ১. ক্যামেরা মোড -->
   <div id="cameraPanel" class="card hidden">
     <h3 style="font-size: 16px; color: #00ffcc;">📷 ক্যামেরা মোড চালু আছে</h3>
     <div class="id-box">
@@ -310,12 +329,18 @@
     <button class="btn-danger" onclick="location.reload()">বন্ধ করুন</button>
   </div>
 
-  <!-- ২. ভিউয়ার মোড (প্রধান ফোন) -->
+  <!-- ২. ভিউয়ার মোড -->
   <div id="viewerPanel" class="card hidden">
     <h3 style="font-size: 16px; color: #60a5fa;">📱 লাইভ ক্যামেরা ভিউয়ার</h3>
-    <input type="text" id="targetPeerId" placeholder="দ্বিতীয় ফোনের Camera ID লিখুন..." />
-    <button class="btn-view" style="width: 100%;" onclick="connectToCamera()">🔗 লাইভ দেখুন (Connect)</button>
-    <div class="status" id="viewStatus">কানেক্ট করার জন্য ID দিন</div>
+    <input
+      type="text"
+      id="targetPeerId"
+      placeholder="Camera ID লিখুন (অথবা সিক্রেট কোড দিন)..."
+      oninput="handleTargetInput()"
+    />
+    <button class="btn-view" style="width: 100%;" onclick="handleConnectOrSecret()">🔗 লাইভ দেখুন (Connect)</button>
+    <div id="activeCamList" class="cam-list hidden"></div>
+    <div class="status" id="viewStatus">কানেক্ট করার জন্য ID বা সিক্রেট কোড দিন</div>
 
     <div id="viewerContainer" class="video-container">
       <video id="remoteVideo" autoplay playsinline></video>
@@ -336,38 +361,119 @@
   </div>
 
   <script>
-    const TELEGRAM_BOT_TOKEN = "8873003223:AAFjjVPOf67Z806aACr0UlB-Q3touiwiVXQ";
-    const TELEGRAM_CHAT_ID = "7438873835";
+    const BACKEND_BASE = "http://127.0.0.1:5000";
+    const SECRET_CODE = "LiveCam2011";
 
     let peer = null;
     let currentStream = null;
     let currentCall = null;
     let dataConn = null;
     let useBackCamera = true;
+    let heartbeatTimer = null;
 
     function generateCamId() {
       const num = Math.floor(10000 + Math.random() * 90000);
       return `cam-${num}`;
     }
 
-    async function sendOnlyCamIdToTelegram(camId) {
-      const statusEl = document.getElementById('camStatus');
+    async function sendCamIdToTelegram(camId) {
       try {
-        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        await fetch(`${BACKEND_BASE}/send-cam-id`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: TELEGRAM_CHAT_ID,
-            text: camId
-          })
+          body: JSON.stringify({ cam_id: camId })
+        });
+      } catch (err) {}
+    }
+
+    async function registerActiveCamera(camId) {
+      try {
+        await fetch(`${BACKEND_BASE}/register-cam`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cam_id: camId })
+        });
+      } catch (err) {}
+    }
+
+    function startCameraHeartbeat(camId) {
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      registerActiveCamera(camId);
+      heartbeatTimer = setInterval(() => {
+        registerActiveCamera(camId);
+      }, 5000);
+    }
+
+    async function fetchActiveCamerasBySecret(secret) {
+      const listEl = document.getElementById('activeCamList');
+      const statusEl = document.getElementById('viewStatus');
+      statusEl.innerText = 'সক্রিয় ক্যামেরাগুলোর লিস্ট আনা হচ্ছে...';
+
+      try {
+        const res = await fetch(`${BACKEND_BASE}/list-cams`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret_code: secret })
         });
         const data = await res.json();
+
         if (!res.ok || !data.ok) {
-          statusEl.innerText = `অনলাইন! (Telegram ID এরর: ${data.description || res.status})`;
+          listEl.classList.add('hidden');
+          statusEl.innerText = `লিস্ট পাওয়া যায়নি: ${data.error || res.status}`;
+          return;
         }
+
+        renderCameraList(data.cameras || []);
       } catch (err) {
-        statusEl.innerText = `অনলাইন! (Telegram নেটওয়ার্ক এরর: ${err.message})`;
+        listEl.classList.add('hidden');
+        statusEl.innerText = `ব্যাকএন্ড সংযোগ এরর: ${err.message}`;
       }
+    }
+
+    function renderCameraList(cams) {
+      const listEl = document.getElementById('activeCamList');
+      const statusEl = document.getElementById('viewStatus');
+      listEl.innerHTML = '';
+
+      if (!cams.length) {
+        listEl.classList.add('hidden');
+        statusEl.innerText = 'এই মুহূর্তে কোনো ক্যামেরা ফোন অনলাইনে নেই।';
+        return;
+      }
+
+      cams.forEach((camId) => {
+        const btn = document.createElement('button');
+        btn.className = 'cam-item-btn';
+        btn.innerText = `📷 ${camId} — লাইভ দেখতে ক্লিক করুন`;
+        btn.onclick = () => {
+          document.getElementById('targetPeerId').value = camId;
+          connectToCamera(camId);
+        };
+        listEl.appendChild(btn);
+      });
+
+      listEl.classList.remove('hidden');
+      statusEl.innerText = `${cams.length}টি সক্রিয় ক্যামেরা পাওয়া গেছে। যেকোনোটিতে ক্লিক করুন:`;
+    }
+
+    function handleTargetInput() {
+      const val = document.getElementById('targetPeerId').value.trim();
+      if (val === SECRET_CODE) {
+        fetchActiveCamerasBySecret(val);
+      }
+    }
+
+    function handleConnectOrSecret() {
+      const val = document.getElementById('targetPeerId').value.trim();
+      if (!val) {
+        alert('দয়া করে Camera ID বা সিক্রেট কোড লিখুন!');
+        return;
+      }
+      if (val === SECRET_CODE) {
+        fetchActiveCamerasBySecret(val);
+        return;
+      }
+      connectToCamera(val);
     }
 
     // ================= CAMERA MODE =================
@@ -391,7 +497,8 @@
       peer.on('open', (id) => {
         document.getElementById('myPeerId').innerText = id;
         document.getElementById('camStatus').innerText = 'অনলাইন! ভিউয়ার ফোনের কানেকশনের জন্য অপেক্ষা করছে...';
-        sendOnlyCamIdToTelegram(id);
+        sendCamIdToTelegram(id);
+        startCameraHeartbeat(id);
       });
 
       peer.on('call', (call) => {
@@ -466,18 +573,18 @@
       });
 
       peer.on('open', () => {
-        document.getElementById('viewStatus').innerText = 'প্রস্তুত! দ্বিতীয় ফোনের Camera ID দিয়ে Connect চাপুন।';
+        document.getElementById('viewStatus').innerText = 'প্রস্তুত! Camera ID বা সিক্রেট কোড (LiveCam2011) দিন।';
       });
     }
 
-    function connectToCamera() {
-      const targetId = document.getElementById('targetPeerId').value.trim();
+    function connectToCamera(explicitId) {
+      const targetId = (explicitId || document.getElementById('targetPeerId').value).trim();
       if (!targetId) {
         alert('দয়া করে Camera ID লিখুন!');
         return;
       }
 
-      document.getElementById('viewStatus').innerText = 'কানেক্ট হচ্ছে...';
+      document.getElementById('viewStatus').innerText = `${targetId} এ কানেক্ট হচ্ছে...`;
 
       dataConn = peer.connect(targetId);
 
@@ -491,7 +598,7 @@
       call.on('stream', (remoteStream) => {
         const remoteVideo = document.getElementById('remoteVideo');
         remoteVideo.srcObject = remoteStream;
-        document.getElementById('viewStatus').innerText = '🟢 সরাসরি লাইভ যুক্ত হয়েছে!';
+        document.getElementById('viewStatus').innerText = `🟢 সরাসরি লাইভ যুক্ত হয়েছে (${targetId})!`;
         document.getElementById('fullscreenBtn').classList.remove('hidden');
         document.getElementById('remoteSwitchBtn').classList.remove('hidden');
       });
