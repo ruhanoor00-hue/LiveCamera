@@ -397,6 +397,11 @@
       presetCodes: ["cam-999", "cam-333", "cam-111"],
       heartbeatMs: 5000,
       pollCodeMs: 3000,
+      video: {
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 20, max: 24 }
+      },
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" }
@@ -545,8 +550,7 @@
         },
         video: {
           facingMode: useBack ? { ideal: "environment" } : { ideal: "user" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
+          ...CONFIG.video
         }
       });
       state.stream = stream;
