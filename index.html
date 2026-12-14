@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Live CCTV Stream - RUHAN</title>
+  <title>CCTV</title>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <style>
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     body {
-      background-color: #0b0f19;
+      background: #0b0f19;
       color: #ffffff;
       display: flex;
       flex-direction: column;
@@ -32,17 +32,7 @@
       font-size: 22px;
       font-weight: 800;
       letter-spacing: 2px;
-      background: linear-gradient(90deg, #ff0055, #00ffcc, #ffaa00, #ff0055);
-      background-size: 300% 300%;
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      animation: rgbGlow 4s ease infinite;
-    }
-
-    @keyframes rgbGlow {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
+      color: #ffffff;
     }
 
     .card {
@@ -66,46 +56,21 @@
       padding: 12px;
       border: none;
       border-radius: 10px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.1s, opacity 0.2s;
+      transition: transform 0.1s ease, opacity 0.2s ease;
     }
 
     button:active {
       transform: scale(0.97);
     }
 
-    .btn-cam {
-      background: #00c896;
-      color: #041d16;
-    }
-
-    .btn-view {
-      background: #3b82f6;
-      color: #ffffff;
-    }
-
-    .btn-fullscreen {
-      background: #10b981;
-      color: #041d16;
-      width: 100%;
-      margin-top: 10px;
-    }
-
-    .btn-action {
-      background: #f59e0b;
-      color: #1a1100;
-      width: 100%;
-      margin-top: 10px;
-    }
-
-    .btn-danger {
-      background: #ef4444;
-      color: #ffffff;
-      width: 100%;
-      margin-top: 10px;
-    }
+    .btn-cam { background: #00c896; color: #041d16; }
+    .btn-view { background: #3b82f6; color: #ffffff; }
+    .btn-action { background: #f59e0b; color: #1a1100; width: 100%; margin-top: 10px; }
+    .btn-refresh { background: #0ea5e9; color: #ffffff; width: 100%; margin-top: 8px; }
+    .btn-danger { background: #ef4444; color: #ffffff; width: 100%; margin-top: 10px; }
 
     input {
       width: 100%;
@@ -115,7 +80,6 @@
       background: #0f172a;
       color: #ffffff;
       font-size: 15px;
-      margin-top: 8px;
       margin-bottom: 10px;
       outline: none;
     }
@@ -186,13 +150,53 @@
       object-fit: cover;
     }
 
+    .live-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(220, 38, 38, 0.92);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      z-index: 25;
+      pointer-events: none;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    .fs-corner-btn {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1;
+      z-index: 25;
+      backdrop-filter: blur(4px);
+    }
+
     .fs-overlay-controls {
       position: absolute;
       bottom: 16px;
       right: 16px;
       display: none;
       gap: 10px;
-      z-index: 20;
+      z-index: 25;
     }
 
     .fs-overlay-btn {
@@ -205,28 +209,22 @@
       backdrop-filter: blur(4px);
     }
 
+    #viewerContainer:fullscreen .live-badge,
+    #viewerContainer:-webkit-full-screen .live-badge,
+    #viewerContainer.pseudo-fullscreen .live-badge,
+    #viewerContainer.force-landscape .live-badge {
+      display: inline-flex;
+    }
+
+    #viewerContainer:fullscreen .fs-corner-btn,
+    #viewerContainer:-webkit-full-screen .fs-corner-btn,
+    #viewerContainer.pseudo-fullscreen .fs-corner-btn,
+    #viewerContainer.force-landscape .fs-corner-btn {
+      display: none;
+    }
+
     #viewerContainer:fullscreen,
-    #viewerContainer:-webkit-full-screen {
-      width: 100vw;
-      height: 100vh;
-      max-width: 100%;
-      border-radius: 0;
-      margin: 0;
-      background: #000000;
-    }
-
-    #viewerContainer:fullscreen video,
-    #viewerContainer:-webkit-full-screen video {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-
-    #viewerContainer:fullscreen .fs-overlay-controls,
-    #viewerContainer:-webkit-full-screen .fs-overlay-controls {
-      display: flex;
-    }
-
+    #viewerContainer:-webkit-full-screen,
     #viewerContainer.pseudo-fullscreen {
       position: fixed;
       inset: 0;
@@ -239,13 +237,18 @@
       background: #000000;
     }
 
+    #viewerContainer:fullscreen video,
+    #viewerContainer:-webkit-full-screen video,
     #viewerContainer.pseudo-fullscreen video {
       width: 100%;
       height: 100%;
       object-fit: contain;
     }
 
-    #viewerContainer.pseudo-fullscreen .fs-overlay-controls {
+    #viewerContainer:fullscreen .fs-overlay-controls,
+    #viewerContainer:-webkit-full-screen .fs-overlay-controls,
+    #viewerContainer.pseudo-fullscreen .fs-overlay-controls,
+    #viewerContainer.force-landscape .fs-overlay-controls {
       display: flex;
     }
 
@@ -268,27 +271,6 @@
       object-fit: contain;
     }
 
-    #viewerContainer.force-landscape .fs-overlay-controls {
-      display: flex;
-    }
-
-    @media (orientation: landscape) and (max-height: 540px) {
-      body {
-        padding: 8px;
-      }
-      .header {
-        margin-bottom: 6px;
-      }
-      .card {
-        max-width: 96vw;
-        padding: 10px;
-      }
-      .video-container {
-        max-height: 75vh;
-        aspect-ratio: auto;
-      }
-    }
-
     .hidden {
       display: none !important;
     }
@@ -297,396 +279,405 @@
 <body>
 
   <div class="header">
-    <div class="brand">RUHAN LIVE CCTV</div>
-    <p style="font-size: 12px; color: #94a3b8;">P2P Real-Time Camera Stream</p>
+    <div class="brand">CCTV</div>
   </div>
 
-  <!-- মোড সিলেকশন -->
   <div id="modeSelectCard" class="card">
-    <p style="margin-bottom: 10px; font-size: 14px; color: #cbd5e1; text-align: center;">
-      এই ফোনটি কীভাবে ব্যবহার করতে চান?
-    </p>
     <div class="mode-buttons">
-      <button class="btn-cam" onclick="initCameraMode()">📷 ক্যামেরা ফোন</button>
-      <button class="btn-view" onclick="initViewerMode()">📱 ভিউয়ার ফোন</button>
+      <button id="btnCameraMode" class="btn-cam">Camera Mode</button>
+      <button id="btnViewerMode" class="btn-view">Viewer Mode</button>
     </div>
   </div>
 
-  <!-- ১. ক্যামেরা মোড -->
   <div id="cameraPanel" class="card hidden">
-    <h3 style="font-size: 16px; color: #00ffcc;">📷 ক্যামেরা মোড চালু আছে</h3>
     <div class="id-box">
-      <div style="font-size: 12px; color: #94a3b8;">আপনার Camera ID (অন্য ফোনে দিন):</div>
-      <div id="myPeerId" class="id-text">ID তৈরি হচ্ছে...</div>
+      <div id="myPeerId" class="id-text">Generating ID...</div>
     </div>
-    <div class="status" id="camStatus">অপেক্ষা করা হচ্ছে...</div>
-
+    <div id="camStatus" class="status">Idle</div>
     <div class="video-container">
       <video id="localVideo" autoplay playsinline muted></video>
     </div>
-
-    <button class="btn-action" onclick="switchCamera()">🔄 ফ্রন্ট / ব্যাক ক্যামেরা পরিবর্তন</button>
-    <button class="btn-danger" onclick="location.reload()">বন্ধ করুন</button>
+    <button id="btnSwitchCam" class="btn-action">Switch Camera</button>
+    <button id="btnStopCam" class="btn-danger">Stop</button>
   </div>
 
-  <!-- ২. ভিউয়ার মোড -->
   <div id="viewerPanel" class="card hidden">
-    <h3 style="font-size: 16px; color: #60a5fa;">📱 লাইভ ক্যামেরা ভিউয়ার</h3>
-    <input
-      type="text"
-      id="targetPeerId"
-      placeholder="Camera ID লিখুন (অথবা সিক্রেট কোড দিন)..."
-      oninput="handleTargetInput()"
-    />
-    <button class="btn-view" style="width: 100%;" onclick="handleConnectOrSecret()">🔗 লাইভ দেখুন (Connect)</button>
+    <input id="targetPeerId" type="text" value="cam-" placeholder="cam-123" autocomplete="off" />
+    <button id="btnConnect" class="btn-view" style="width: 100%;">Connect</button>
     <div id="activeCamList" class="cam-list hidden"></div>
-    <div class="status" id="viewStatus">কানেক্ট করার জন্য ID বা সিক্রেট কোড দিন</div>
+    <button id="btnRefreshCams" class="btn-refresh hidden">Refresh List</button>
+    <div id="viewStatus" class="status">Ready</div>
 
     <div id="viewerContainer" class="video-container">
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        <span>LIVE</span>
+      </div>
       <video id="remoteVideo" autoplay playsinline></video>
+      <button id="cornerFullscreenBtn" type="button" class="fs-corner-btn" aria-label="Fullscreen">⛶</button>
       <div class="fs-overlay-controls">
-        <button class="fs-overlay-btn" onclick="sendSwitchCommand()">🔄 ক্যামেরা ঘোরান</button>
-        <button class="fs-overlay-btn" onclick="toggleManualLandscape()">📱 রোটেট</button>
-        <button class="fs-overlay-btn" onclick="exitFullscreenView()">✕ বের হন</button>
+        <button id="btnOverlaySwitch" class="fs-overlay-btn">Switch</button>
+        <button id="btnOverlayRotate" class="fs-overlay-btn">Rotate</button>
+        <button id="btnOverlayExit" class="fs-overlay-btn">Exit</button>
       </div>
     </div>
 
-    <button id="fullscreenBtn" class="btn-fullscreen hidden" onclick="enterFullscreenLandscape()">
-      ⛶ ফুল স্ক্রিন (Landscape)
-    </button>
-    <button id="remoteSwitchBtn" class="btn-action hidden" onclick="sendSwitchCommand()">
-      🔄 দূর থেকে ক্যামেরা ঘোরান (Front/Back)
-    </button>
-    <button class="btn-danger" onclick="location.reload()">বিচ্ছিন্ন করুন</button>
+    <button id="remoteSwitchBtn" class="btn-action hidden">Switch Remote Camera</button>
+    <button id="btnDisconnect" class="btn-danger">Disconnect</button>
   </div>
 
   <script>
-    const BACKEND_BASE = "http://127.0.0.1:5000";
-    const SECRET_CODE = "LiveCam2011";
+    const CONFIG = Object.freeze({
+      backendBase: "http://127.0.0.1:5000",
+      secretCode: "LiveCam2011",
+      prefix: "cam-",
+      heartbeatMs: 5000,
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    });
 
-    let peer = null;
-    let currentStream = null;
-    let currentCall = null;
-    let dataConn = null;
-    let useBackCamera = true;
-    let heartbeatTimer = null;
+    const state = {
+      peer: null,
+      stream: null,
+      call: null,
+      dataConn: null,
+      useBackCamera: true,
+      heartbeatId: null,
+      unlockedSecret: ""
+    };
 
-    function generateCamId() {
-      const num = Math.floor(10000 + Math.random() * 90000);
-      return `cam-${num}`;
-    }
+    const dom = {
+      modeSelectCard: document.getElementById("modeSelectCard"),
+      cameraPanel: document.getElementById("cameraPanel"),
+      viewerPanel: document.getElementById("viewerPanel"),
+      myPeerId: document.getElementById("myPeerId"),
+      camStatus: document.getElementById("camStatus"),
+      localVideo: document.getElementById("localVideo"),
+      targetPeerId: document.getElementById("targetPeerId"),
+      activeCamList: document.getElementById("activeCamList"),
+      btnRefreshCams: document.getElementById("btnRefreshCams"),
+      viewStatus: document.getElementById("viewStatus"),
+      viewerContainer: document.getElementById("viewerContainer"),
+      remoteVideo: document.getElementById("remoteVideo"),
+      cornerFullscreenBtn: document.getElementById("cornerFullscreenBtn"),
+      remoteSwitchBtn: document.getElementById("remoteSwitchBtn")
+    };
 
-    async function sendCamIdToTelegram(camId) {
-      try {
-        await fetch(`${BACKEND_BASE}/send-cam-id`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cam_id: camId })
-        });
-      } catch (err) {}
-    }
+    const createCamId = () => `cam-${crypto.getRandomValues(new Uint32Array(1))[0] % 900 + 100}`;
 
-    async function registerActiveCamera(camId) {
-      try {
-        await fetch(`${BACKEND_BASE}/register-cam`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cam_id: camId })
-        });
-      } catch (err) {}
-    }
+    function formatIdInput() {
+      const raw = dom.targetPeerId.value;
+      const trimmed = raw.trim();
 
-    function startCameraHeartbeat(camId) {
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
-      registerActiveCamera(camId);
-      heartbeatTimer = setInterval(() => {
-        registerActiveCamera(camId);
-      }, 5000);
-    }
-
-    async function fetchActiveCamerasBySecret(secret) {
-      const listEl = document.getElementById('activeCamList');
-      const statusEl = document.getElementById('viewStatus');
-      statusEl.innerText = 'সক্রিয় ক্যামেরাগুলোর লিস্ট আনা হচ্ছে...';
-
-      try {
-        const res = await fetch(`${BACKEND_BASE}/list-cams`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ secret_code: secret })
-        });
-        const data = await res.json();
-
-        if (!res.ok || !data.ok) {
-          listEl.classList.add('hidden');
-          statusEl.innerText = `লিস্ট পাওয়া যায়নি: ${data.error || res.status}`;
-          return;
-        }
-
-        renderCameraList(data.cameras || []);
-      } catch (err) {
-        listEl.classList.add('hidden');
-        statusEl.innerText = `ব্যাকএন্ড সংযোগ এরর: ${err.message}`;
-      }
-    }
-
-    function renderCameraList(cams) {
-      const listEl = document.getElementById('activeCamList');
-      const statusEl = document.getElementById('viewStatus');
-      listEl.innerHTML = '';
-
-      if (!cams.length) {
-        listEl.classList.add('hidden');
-        statusEl.innerText = 'এই মুহূর্তে কোনো ক্যামেরা ফোন অনলাইনে নেই।';
-        return;
+      if (trimmed === CONFIG.secretCode) {
+        return { kind: "secret", value: trimmed };
       }
 
-      cams.forEach((camId) => {
-        const btn = document.createElement('button');
-        btn.className = 'cam-item-btn';
-        btn.innerText = `📷 ${camId} — লাইভ দেখতে ক্লিক করুন`;
-        btn.onclick = () => {
-          document.getElementById('targetPeerId').value = camId;
-          connectToCamera(camId);
-        };
-        listEl.appendChild(btn);
-      });
-
-      listEl.classList.remove('hidden');
-      statusEl.innerText = `${cams.length}টি সক্রিয় ক্যামেরা পাওয়া গেছে। যেকোনোটিতে ক্লিক করুন:`;
-    }
-
-    function handleTargetInput() {
-      const val = document.getElementById('targetPeerId').value.trim();
-      if (val === SECRET_CODE) {
-        fetchActiveCamerasBySecret(val);
-      }
-    }
-
-    function handleConnectOrSecret() {
-      const val = document.getElementById('targetPeerId').value.trim();
-      if (!val) {
-        alert('দয়া করে Camera ID বা সিক্রেট কোড লিখুন!');
-        return;
-      }
-      if (val === SECRET_CODE) {
-        fetchActiveCamerasBySecret(val);
-        return;
-      }
-      connectToCamera(val);
-    }
-
-    // ================= CAMERA MODE =================
-    async function initCameraMode() {
-      document.getElementById('modeSelectCard').classList.add('hidden');
-      document.getElementById('cameraPanel').classList.remove('hidden');
-
-      const started = await startLocalCamera();
-      if (!started) return;
-
-      const customId = generateCamId();
-      peer = new Peer(customId, {
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
-        }
-      });
-
-      peer.on('open', (id) => {
-        document.getElementById('myPeerId').innerText = id;
-        document.getElementById('camStatus').innerText = 'অনলাইন! ভিউয়ার ফোনের কানেকশনের জন্য অপেক্ষা করছে...';
-        sendCamIdToTelegram(id);
-        startCameraHeartbeat(id);
-      });
-
-      peer.on('call', (call) => {
-        currentCall = call;
-        call.answer(currentStream);
-        document.getElementById('camStatus').innerText = '🔴 লাইভ স্ট্রিমিং চলছে!';
-      });
-
-      peer.on('connection', (conn) => {
-        dataConn = conn;
-        conn.on('data', (data) => {
-          if (data === 'SWITCH_CAMERA') {
-            switchCamera();
-          }
-        });
-      });
-
-      peer.on('error', (err) => {
-        document.getElementById('camStatus').innerText = 'ত্রুটি: ' + err.type;
-      });
-    }
-
-    async function startLocalCamera() {
-      if (currentStream) {
-        currentStream.getTracks().forEach(track => track.stop());
+      if (CONFIG.secretCode.startsWith(trimmed) && trimmed.length > 0 && !trimmed.startsWith(CONFIG.prefix)) {
+        return { kind: "typing-secret", value: trimmed };
       }
 
-      const constraints = {
+      const digits = raw.replace(/^cam-/i, "").replace(/\D/g, "").slice(0, 3);
+      const formatted = `${CONFIG.prefix}${digits}`;
+      if (dom.targetPeerId.value !== formatted) {
+        dom.targetPeerId.value = formatted;
+      }
+
+      return { kind: "cam-id", value: formatted, digits };
+    }
+
+    async function postJson(path, payload) {
+      const response = await fetch(`${CONFIG.backendBase}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+      return data;
+    }
+
+    async function captureMedia(useBack) {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("MediaDevices API unavailable");
+      }
+      if (state.stream) {
+        state.stream.getTracks().forEach((track) => track.stop());
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: {
-          facingMode: useBackCamera ? { ideal: 'environment' } : { ideal: 'user' },
+          facingMode: useBack ? { ideal: "environment" } : { ideal: "user" },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         }
-      };
+      });
+      state.stream = stream;
+      dom.localVideo.srcObject = stream;
+
+      const videoTrack = stream.getVideoTracks()[0];
+      const sender = state.call?.peerConnection
+        ?.getSenders()
+        .find((s) => s.track?.kind === "video");
+      if (sender && videoTrack) {
+        await sender.replaceTrack(videoTrack);
+      }
+      return stream;
+    }
+
+    async function startHeartbeat(camId) {
+      clearInterval(state.heartbeatId);
+      const ping = () => postJson("/register-cam", { cam_id: camId }).catch(() => {});
+      await ping();
+      state.heartbeatId = setInterval(ping, CONFIG.heartbeatMs);
+    }
+
+    async function initCameraMode() {
+      dom.modeSelectCard.classList.add("hidden");
+      dom.cameraPanel.classList.remove("hidden");
 
       try {
-        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
-        document.getElementById('localVideo').srcObject = currentStream;
-
-        if (currentCall && currentCall.peerConnection) {
-          const videoTrack = currentStream.getVideoTracks()[0];
-          const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-          if (sender) {
-            sender.replaceTrack(videoTrack);
-          }
-        }
-        return true;
+        await captureMedia(state.useBackCamera);
       } catch (err) {
-        alert('ক্যামেরা চালু করা যায়নি! পারমিশন এবং HTTPS চেক করুন।\nError: ' + err.message);
-        return false;
-      }
-    }
-
-    async function switchCamera() {
-      useBackCamera = !useBackCamera;
-      await startLocalCamera();
-    }
-
-    // ================= VIEWER MODE =================
-    function initViewerMode() {
-      document.getElementById('modeSelectCard').classList.add('hidden');
-      document.getElementById('viewerPanel').classList.remove('hidden');
-
-      peer = new Peer({
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
-        }
-      });
-
-      peer.on('open', () => {
-        document.getElementById('viewStatus').innerText = 'প্রস্তুত! Camera ID বা সিক্রেট কোড (LiveCam2011) দিন।';
-      });
-    }
-
-    function connectToCamera(explicitId) {
-      const targetId = (explicitId || document.getElementById('targetPeerId').value).trim();
-      if (!targetId) {
-        alert('দয়া করে Camera ID লিখুন!');
+        dom.camStatus.textContent = err.message;
         return;
       }
 
-      document.getElementById('viewStatus').innerText = `${targetId} এ কানেক্ট হচ্ছে...`;
+      const camId = createCamId();
+      const peer = new Peer(camId, { config: { iceServers: CONFIG.iceServers } });
+      state.peer = peer;
 
-      dataConn = peer.connect(targetId);
+      peer.on("open", async (id) => {
+        dom.myPeerId.textContent = id;
+        dom.camStatus.textContent = "Online";
+        await Promise.allSettled([
+          postJson("/send-cam-id", { cam_id: id }),
+          startHeartbeat(id)
+        ]);
+      });
 
-      const canvas = document.createElement('canvas');
+      peer.on("call", (call) => {
+        state.call = call;
+        call.answer(state.stream);
+        dom.camStatus.textContent = "Streaming";
+      });
+
+      peer.on("connection", (conn) => {
+        state.dataConn = conn;
+        conn.on("data", (msg) => {
+          if (msg === "SWITCH_CAMERA") {
+            captureMedia((state.useBackCamera = !state.useBackCamera)).catch((err) => {
+              dom.camStatus.textContent = err.message;
+            });
+          }
+        });
+      });
+
+      peer.on("error", (err) => {
+        dom.camStatus.textContent = err.type || err.message;
+      });
+    }
+
+    function initViewerMode() {
+      dom.modeSelectCard.classList.add("hidden");
+      dom.viewerPanel.classList.remove("hidden");
+      dom.targetPeerId.value = CONFIG.prefix;
+
+      const peer = new Peer({ config: { iceServers: CONFIG.iceServers } });
+      state.peer = peer;
+
+      peer.on("open", () => {
+        dom.viewStatus.textContent = "Ready";
+      });
+
+      peer.on("error", (err) => {
+        dom.viewStatus.textContent = err.type || err.message;
+      });
+    }
+
+    function renderCameraList(cameras) {
+      dom.activeCamList.replaceChildren();
+      dom.btnRefreshCams.classList.remove("hidden");
+
+      if (!cameras.length) {
+        dom.activeCamList.classList.add("hidden");
+        dom.viewStatus.textContent = "No active cameras";
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      for (const camId of cameras) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cam-item-btn";
+        btn.textContent = camId;
+        btn.addEventListener("click", () => {
+          dom.targetPeerId.value = camId;
+          connectToCamera(camId);
+        });
+        fragment.appendChild(btn);
+      }
+
+      dom.activeCamList.appendChild(fragment);
+      dom.activeCamList.classList.remove("hidden");
+      dom.viewStatus.textContent = `${cameras.length} active`;
+    }
+
+    async function loadCamerasBySecret(secret) {
+      const code = (secret || state.unlockedSecret).trim();
+      if (!code) return;
+
+      dom.viewStatus.textContent = "Loading...";
+      try {
+        const { cameras = [] } = await postJson("/list-cams", { secret_code: code });
+        state.unlockedSecret = code;
+        renderCameraList(cameras);
+      } catch (err) {
+        dom.activeCamList.classList.add("hidden");
+        dom.viewStatus.textContent = err.message;
+      }
+    }
+
+    function createDummyStream() {
+      const canvas = document.createElement("canvas");
       canvas.width = 1;
       canvas.height = 1;
-      const dummyStream = canvas.captureStream(1);
+      return canvas.captureStream(1);
+    }
 
-      const call = peer.call(targetId, dummyStream);
+    function connectToCamera(explicitId) {
+      const targetId = (explicitId ?? dom.targetPeerId.value).trim();
+      if (!/^cam-\d{3}$/.test(targetId) || !state.peer) return;
 
-      call.on('stream', (remoteStream) => {
-        const remoteVideo = document.getElementById('remoteVideo');
-        remoteVideo.srcObject = remoteStream;
-        document.getElementById('viewStatus').innerText = `🟢 সরাসরি লাইভ যুক্ত হয়েছে (${targetId})!`;
-        document.getElementById('fullscreenBtn').classList.remove('hidden');
-        document.getElementById('remoteSwitchBtn').classList.remove('hidden');
+      dom.viewStatus.textContent = `Connecting ${targetId}...`;
+      state.dataConn = state.peer.connect(targetId);
+
+      const call = state.peer.call(targetId, createDummyStream());
+      state.call = call;
+
+      call.on("stream", (remoteStream) => {
+        dom.remoteVideo.srcObject = remoteStream;
+        dom.viewStatus.textContent = `Live: ${targetId}`;
+        dom.remoteSwitchBtn.classList.remove("hidden");
       });
 
-      call.on('close', () => {
-        document.getElementById('viewStatus').innerText = 'সংযোগ বিচ্ছিন্ন হয়েছে।';
+      call.on("close", () => {
+        dom.viewStatus.textContent = "Disconnected";
       });
 
-      call.on('error', (err) => {
-        document.getElementById('viewStatus').innerText = 'কানেকশন এরর: ' + err;
+      call.on("error", (err) => {
+        dom.viewStatus.textContent = err.message || "Call error";
       });
+    }
+
+    function handleConnectAction() {
+      const parsed = formatIdInput();
+      if (parsed.kind === "secret") {
+        loadCamerasBySecret(parsed.value);
+        return;
+      }
+      if (parsed.kind === "cam-id" && parsed.digits.length === 3) {
+        connectToCamera(parsed.value);
+      }
     }
 
     function sendSwitchCommand() {
-      if (dataConn && dataConn.open) {
-        dataConn.send('SWITCH_CAMERA');
-      } else {
-        alert('ক্যামেরা ফোনের সাথে ডেটা কানেকশন সক্রিয় নেই।');
+      if (state.dataConn?.open) {
+        state.dataConn.send("SWITCH_CAMERA");
       }
     }
 
-    // ================= FULLSCREEN & LANDSCAPE CONTROLS =================
     async function enterFullscreenLandscape() {
-      const container = document.getElementById('viewerContainer');
-      const video = document.getElementById('remoteVideo');
+      try {
+        if (dom.viewerContainer.requestFullscreen) {
+          await dom.viewerContainer.requestFullscreen();
+        } else if (dom.viewerContainer.webkitRequestFullscreen) {
+          await dom.viewerContainer.webkitRequestFullscreen();
+        } else {
+          dom.viewerContainer.classList.add("pseudo-fullscreen");
+        }
+      } catch {
+        dom.viewerContainer.classList.add("pseudo-fullscreen");
+      }
 
       try {
-        if (container.requestFullscreen) {
-          await container.requestFullscreen();
-        } else if (container.webkitRequestFullscreen) {
-          await container.webkitRequestFullscreen();
-        } else if (video.webkitEnterFullscreen) {
-          video.webkitEnterFullscreen();
-          return;
-        } else {
-          container.classList.add('pseudo-fullscreen');
+        await screen.orientation?.lock?.("landscape");
+      } catch {}
+    }
+
+    function toggleRotate() {
+      dom.viewerContainer.classList.toggle("force-landscape");
+    }
+
+    async function exitFullscreen() {
+      dom.viewerContainer.classList.remove("pseudo-fullscreen", "force-landscape");
+      try {
+        screen.orientation?.unlock?.();
+      } catch {}
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (document.webkitFullscreenElement) {
+          await document.webkitExitFullscreen();
         }
-      } catch (e) {
-        container.classList.add('pseudo-fullscreen');
-      }
-
-      if (screen.orientation && screen.orientation.lock) {
-        try {
-          await screen.orientation.lock('landscape');
-        } catch (err) {}
-      }
+      } catch {}
     }
 
-    function toggleManualLandscape() {
-      const container = document.getElementById('viewerContainer');
-      container.classList.toggle('force-landscape');
+    function cleanupSession() {
+      clearInterval(state.heartbeatId);
+      state.stream?.getTracks().forEach((track) => track.stop());
+      state.call?.close();
+      state.dataConn?.close();
+      state.peer?.destroy();
+      location.reload();
     }
 
-    async function exitFullscreenView() {
-      const container = document.getElementById('viewerContainer');
-      container.classList.remove('pseudo-fullscreen', 'force-landscape');
-
-      if (screen.orientation && screen.orientation.unlock) {
-        try {
-          screen.orientation.unlock();
-        } catch (e) {}
-      }
-
-      if (document.fullscreenElement || document.webkitFullscreenElement) {
-        try {
-          if (document.exitFullscreen) {
-            await document.exitFullscreen();
-          } else if (document.webkitExitFullscreen) {
-            await document.webkitExitFullscreen();
-          }
-        } catch (e) {}
-      }
-    }
-
-    ['fullscreenchange', 'webkitfullscreenchange'].forEach((eventName) => {
-      document.addEventListener(eventName, () => {
-        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-        if (!isFs) {
-          const container = document.getElementById('viewerContainer');
-          container.classList.remove('pseudo-fullscreen', 'force-landscape');
-          if (screen.orientation && screen.orientation.unlock) {
-            try {
-              screen.orientation.unlock();
-            } catch (e) {}
-          }
-        }
+    document.getElementById("btnCameraMode").addEventListener("click", initCameraMode);
+    document.getElementById("btnViewerMode").addEventListener("click", initViewerMode);
+    document.getElementById("btnSwitchCam").addEventListener("click", () => {
+      captureMedia((state.useBackCamera = !state.useBackCamera)).catch((err) => {
+        dom.camStatus.textContent = err.message;
       });
     });
+    document.getElementById("btnStopCam").addEventListener("click", cleanupSession);
+    document.getElementById("btnDisconnect").addEventListener("click", cleanupSession);
+    document.getElementById("btnConnect").addEventListener("click", handleConnectAction);
+    document.getElementById("btnRefreshCams").addEventListener("click", () => loadCamerasBySecret());
+
+    dom.targetPeerId.addEventListener("input", () => {
+      const parsed = formatIdInput();
+      if (parsed.kind === "secret") {
+        loadCamerasBySecret(parsed.value);
+      }
+    });
+
+    dom.targetPeerId.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && dom.targetPeerId.selectionStart <= CONFIG.prefix.length && dom.targetPeerId.value.startsWith(CONFIG.prefix)) {
+        e.preventDefault();
+      }
+    });
+
+    dom.cornerFullscreenBtn.addEventListener("click", enterFullscreenLandscape);
+    document.getElementById("remoteSwitchBtn").addEventListener("click", sendSwitchCommand);
+    document.getElementById("btnOverlaySwitch").addEventListener("click", sendSwitchCommand);
+    document.getElementById("btnOverlayRotate").addEventListener("click", toggleRotate);
+    document.getElementById("btnOverlayExit").addEventListener("click", exitFullscreen);
+
+    for (const eventName of ["fullscreenchange", "webkitfullscreenchange"]) {
+      document.addEventListener(eventName, () => {
+        const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!active) {
+          dom.viewerContainer.classList.remove("pseudo-fullscreen", "force-landscape");
+          try {
+            screen.orientation?.unlock?.();
+          } catch {}
+        }
+      });
+    }
   </script>
 </body>
 </html>
